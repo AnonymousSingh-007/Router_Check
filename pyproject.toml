@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "router-check"
+version = "0.1.0"
+description = "Automated router security auditing tool"
+requires-python = ">=3.10"
+dependencies = [
+    "typer>=0.9",
+    "rich>=13.0",
+    "scapy>=2.5",
+    "httpx>=0.25",
+    "paramiko>=3.0",
+]
+
+[project.scripts]
+router-check = "router_check.cli:app"
