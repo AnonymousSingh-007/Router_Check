@@ -6,7 +6,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from router_check.discovery.discover import run_discovery
+from router_check.discovery.discover import DEFAULT_TIMEOUT, run_discovery
 
 app = typer.Typer(help="Router Check – automated router security auditing.")
 console = Console()
@@ -24,6 +24,10 @@ def _configure_logging(verbose: bool) -> None:
 @app.command()
 def scan(
     target: str = typer.Argument("auto", help="Router IP or 'auto' to discover gateway"),
+    timeout: float = typer.Option(
+        DEFAULT_TIMEOUT, "--timeout", "-t", min=1.0,
+        help="Global timeout in seconds for each network probe",
+    ),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show debug output"),
     json_out: bool = typer.Option(False, "--json", help="Output raw JSON instead of table"),
 ):
@@ -31,7 +35,7 @@ def scan(
     _configure_logging(verbose)
 
     with console.status("[bold green]Discovering hosts…"):
-        hosts = run_discovery(target)
+        hosts = run_discovery(target, timeout=timeout)
 
     if not hosts or hosts[0].ip == "unknown":
         console.print("[bold red]Could not detect a gateway.[/]")
@@ -49,8 +53,9 @@ def scan(
     table = Table(title="Discovered Hosts", show_lines=True)
     table.add_column("IP", style="cyan")
     table.add_column("MAC")
+    table.add_column("Vendor", style="magenta")
     table.add_column("Hostname")
-    table.add_column("Gateway", justify="center")
+    table.add_column("GW", justify="center")
     table.add_column("HTTP Banner")
     table.add_column("Page Title")
     table.add_column("Method", style="dim")
@@ -59,6 +64,7 @@ def scan(
         table.add_row(
             h.ip,
             h.mac or "–",
+            h.vendor or "–",
             h.hostname or "–",
             "✓" if h.is_gateway else "",
             h.http_banner or "–",
