@@ -63,12 +63,12 @@ def scan(
     for h in hosts:
         table.add_row(
             h.ip,
-            h.mac or "–",
-            h.vendor or "–",
-            h.hostname or "–",
-            "✓" if h.is_gateway else "",
-            h.http_banner or "–",
-            h.http_title or "–",
+            h.mac or "-",
+            h.vendor or "-",
+            h.hostname or "-",
+            "Y" if h.is_gateway else "",
+            h.http_banner or "-",
+            h.http_title or "-",
             h.discovery_method,
         )
 

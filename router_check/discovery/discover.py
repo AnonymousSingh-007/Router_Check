@@ -205,11 +205,12 @@ def enumerate_hosts(gateway_ip: str, *, timeout: float = 5.0) -> list[Discovered
         for _, recv in answered:
             ip = recv[ARP].psrc
             mac = recv[ARP].hwsrc
+            if not _is_unicast(ip):
+                continue
             h = DiscoveredHost(
                 ip=ip, mac=mac, vendor=oui_lookup(mac),
                 is_gateway=(ip == gateway_ip), discovery_method="arp-scan",
             )
-            _resolve_hostname(h)
             hosts.append(h)
         if hosts:
             logger.info("ARP scan found %d host(s)", len(hosts))
@@ -244,11 +245,12 @@ def _hosts_from_arp_cache(gateway_ip: str) -> list[DiscoveredHost]:
                 )
                 if match:
                     ip, mac = match.group(1), match.group(2).replace("-", ":")
+                    if not _is_unicast(ip):
+                        continue
                     h = DiscoveredHost(
                         ip=ip, mac=mac, vendor=oui_lookup(mac),
                         is_gateway=(ip == gateway_ip), discovery_method="arp-cache",
                     )
-                    _resolve_hostname(h)
                     hosts.append(h)
         else:
             out = subprocess.check_output(
@@ -261,12 +263,13 @@ def _hosts_from_arp_cache(gateway_ip: str) -> list[DiscoveredHost]:
                         ipaddress.IPv4Address(parts[0])
                     except ValueError:
                         continue
+                    if not _is_unicast(parts[0]):
+                        continue
                     mac = parts[2] if parts[2] != "(incomplete)" else None
                     h = DiscoveredHost(
                         ip=parts[0], mac=mac, vendor=oui_lookup(mac),
                         is_gateway=(parts[0] == gateway_ip), discovery_method="arp-cache",
                     )
-                    _resolve_hostname(h)
                     hosts.append(h)
     except (subprocess.SubprocessError, FileNotFoundError, OSError) as exc:
         logger.debug("Failed to read ARP cache: %s", exc)
@@ -283,6 +286,30 @@ def _resolve_hostname(host: DiscoveredHost) -> None:
         host.hostname = hostname
     except (socket.herror, socket.gaierror, OSError):
         pass
+
+
+async def _resolve_hostname_async(
+    host: DiscoveredHost, timeout: float,
+) -> None:
+    loop = asyncio.get_running_loop()
+    try:
+        hostname, _, _ = await asyncio.wait_for(
+            loop.run_in_executor(None, socket.gethostbyaddr, host.ip),
+            timeout=timeout,
+        )
+        host.hostname = hostname
+    except (socket.herror, socket.gaierror, OSError, asyncio.TimeoutError):
+        pass
+
+
+def _is_unicast(ip: str) -> bool:
+    """Filter out broadcast, multicast, and 0.0.0.0 addresses."""
+    try:
+        addr = ipaddress.IPv4Address(ip)
+        return not (addr.is_multicast or addr.is_reserved
+                    or addr.is_unspecified or ip.endswith(".255"))
+    except ValueError:
+        return False
 
 
 def _deduplicate(hosts: list[DiscoveredHost]) -> list[DiscoveredHost]:
@@ -377,7 +404,12 @@ async def _run_discovery_async(
 
     hosts = _deduplicate(hosts)
 
-    await _grab_all_banners(hosts, timeout=timeout)
+    # Resolve hostnames + grab banners concurrently
+    resolve_tasks = [_resolve_hostname_async(h, timeout=min(timeout, 2.0)) for h in hosts]
+    await asyncio.gather(
+        asyncio.gather(*resolve_tasks, return_exceptions=True),
+        _grab_all_banners(hosts, timeout=timeout),
+    )
 
     hosts.sort(key=lambda h: (not h.is_gateway, ipaddress.IPv4Address(h.ip)))
     return hosts
