@@ -32,6 +32,9 @@ from typing import Optional
 
 import httpx
 
+from router_check.discovery.fingerprint import (
+    BODY_SNIPPET_BYTES, Fingerprint, HttpEvidence, fingerprint_host,
+)
 from router_check.discovery.oui import lookup as oui_lookup
 
 logger = logging.getLogger(__name__)
@@ -55,6 +58,12 @@ class DiscoveredHost:
     http_banner: Optional[str] = None
     http_title: Optional[str] = None
     banner_port: Optional[int] = None
+    body_snippet: str = ""
+    fingerprint_vendor: Optional[str] = None
+    fingerprint_model: Optional[str] = None
+    firmware_raw: Optional[str] = None
+    firmware_version: Optional[tuple[int, ...]] = None
+    fingerprint_evidence: list[str] = field(default_factory=list)
     discovery_method: str = "unknown"
     errors: list[str] = field(default_factory=list)
 
@@ -406,6 +415,13 @@ def _deduplicate(hosts: list[DiscoveredHost]) -> list[DiscoveredHost]:
             existing.http_banner = existing.http_banner or h.http_banner
             existing.http_title = existing.http_title or h.http_title
             existing.banner_port = existing.banner_port or h.banner_port
+            existing.body_snippet = existing.body_snippet or h.body_snippet
+            existing.fingerprint_vendor = existing.fingerprint_vendor or h.fingerprint_vendor
+            existing.fingerprint_model = existing.fingerprint_model or h.fingerprint_model
+            existing.firmware_raw = existing.firmware_raw or h.firmware_raw
+            existing.firmware_version = existing.firmware_version or h.firmware_version
+            if h.fingerprint_evidence:
+                existing.fingerprint_evidence.extend(h.fingerprint_evidence)
             # prefer the more specific method
             if existing.discovery_method in ("tcp-sweep", "ping-sweep") \
                     and h.discovery_method in ("arp-scan", "arp-cache"):
@@ -433,25 +449,49 @@ async def _resolve_hostname_async(
         pass
 
 
-async def _grab_banner_for_host(
+async def _grab_banner_and_fingerprint(
     client: httpx.AsyncClient, host: DiscoveredHost,
 ) -> None:
+    """
+    For each host: try HTTP(S) ports, capture Server header + first
+    ~600 bytes of body, extract title, then run fingerprinting.
+    """
     for port in ROUTER_HTTP_PORTS:
         scheme = "https" if port in (443, 8443) else "http"
         url = f"{scheme}://{host.ip}:{port}/"
         try:
             resp = await client.get(url)
             server = resp.headers.get("server")
+            body = resp.text[:BODY_SNIPPET_BYTES]
             title_match = re.search(
-                r"<title[^>]*>(.*?)</title>", resp.text, re.IGNORECASE | re.DOTALL,
+                r"<title[^>]*>(.*?)</title>", body, re.IGNORECASE | re.DOTALL,
             )
+            title = title_match.group(1).strip() if title_match else None
+
             host.http_banner = server
-            host.http_title = title_match.group(1).strip() if title_match else None
+            host.http_title = title
             host.banner_port = port
+            host.body_snippet = body
             logger.info(
                 "HTTP banner from %s:%d - Server: %s, Title: %s",
-                host.ip, port, server, host.http_title,
+                host.ip, port, server, title,
             )
+
+            # Build evidence and fingerprint
+            evidence = HttpEvidence(
+                server_header=server,
+                title=title,
+                body_snippet=body,
+                status_code=resp.status_code,
+                headers=dict(resp.headers),
+                port=port,
+            )
+            fp = await fingerprint_host(client, host.ip, evidence)
+            host.fingerprint_vendor = fp.vendor
+            host.fingerprint_model = fp.model
+            host.firmware_raw = fp.firmware_raw
+            host.firmware_version = fp.firmware_version
+            host.fingerprint_evidence = fp.matched_by
             return
         except Exception:
             continue
@@ -464,7 +504,7 @@ async def _grab_all_banners(
         verify=False, timeout=timeout, follow_redirects=True,
     ) as client:
         await asyncio.gather(
-            *(_grab_banner_for_host(client, h) for h in hosts),
+            *(_grab_banner_and_fingerprint(client, h) for h in hosts),
             return_exceptions=True,
         )
 

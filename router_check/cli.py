@@ -53,11 +53,12 @@ def scan(
     table = Table(title="Discovered Hosts", show_lines=True)
     table.add_column("IP", style="cyan")
     table.add_column("MAC")
-    table.add_column("Vendor", style="magenta")
+    table.add_column("Vendor (OUI)", style="magenta")
     table.add_column("Hostname")
     table.add_column("GW", justify="center")
     table.add_column("HTTP Banner")
-    table.add_column("Page Title")
+    table.add_column("Fingerprint", style="green")
+    table.add_column("Firmware")
     table.add_column("Method", style="dim")
 
     for h in hosts:
@@ -68,7 +69,8 @@ def scan(
             h.hostname or "-",
             "Y" if h.is_gateway else "",
             h.http_banner or "-",
-            h.http_title or "-",
+            h.fingerprint_vendor or "-",
+            h.firmware_raw or "-",
             h.discovery_method,
         )
 

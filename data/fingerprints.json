@@ -1,1 +1,230 @@
-[]
+{
+  "_comment": "Regex-based fingerprint rules. Checked in order; first match wins vendor. Fields: vendor, match_in (header|body|title), pattern (regex), paths (extra URLs to probe), port (vendor-specific port to check).",
+  "rules": [
+    {
+      "vendor": "OpenWrt",
+      "match_in": "body",
+      "pattern": "(?i)(luci|openwrt)",
+      "paths": ["/cgi-bin/luci", "/luci"]
+    },
+    {
+      "vendor": "OpenWrt",
+      "match_in": "title",
+      "pattern": "(?i)openwrt"
+    },
+    {
+      "vendor": "OpenWrt",
+      "match_in": "header",
+      "pattern": "(?i)uhttpd"
+    },
+    {
+      "vendor": "MikroTik RouterOS",
+      "match_in": "title",
+      "pattern": "(?i)routeros"
+    },
+    {
+      "vendor": "MikroTik RouterOS",
+      "match_in": "body",
+      "pattern": "(?i)(mikrotik|routeros|winbox)",
+      "port": 8291
+    },
+    {
+      "vendor": "MikroTik RouterOS",
+      "match_in": "header",
+      "pattern": "(?i)mikrotik"
+    },
+    {
+      "vendor": "Ubiquiti UniFi",
+      "match_in": "body",
+      "pattern": "(?i)(unifi|ubnt|ubiquiti)",
+      "port": 8443
+    },
+    {
+      "vendor": "Ubiquiti UniFi",
+      "match_in": "title",
+      "pattern": "(?i)unifi"
+    },
+    {
+      "vendor": "TP-Link",
+      "match_in": "title",
+      "pattern": "(?i)tp-?link"
+    },
+    {
+      "vendor": "TP-Link",
+      "match_in": "body",
+      "pattern": "(?i)(tp-?link|tplinkwifi)",
+      "paths": ["/userRpm/", "/webpages/index.html"]
+    },
+    {
+      "vendor": "TP-Link",
+      "match_in": "header",
+      "pattern": "(?i)tp-?link"
+    },
+    {
+      "vendor": "ASUS",
+      "match_in": "title",
+      "pattern": "(?i)asus"
+    },
+    {
+      "vendor": "ASUS",
+      "match_in": "body",
+      "pattern": "(?i)(asuswrt|asus)",
+      "paths": ["/Main_Login.asp"]
+    },
+    {
+      "vendor": "Netgear",
+      "match_in": "title",
+      "pattern": "(?i)netgear"
+    },
+    {
+      "vendor": "Netgear",
+      "match_in": "body",
+      "pattern": "(?i)netgear",
+      "paths": ["/MEO.htm", "/setup.cgi", "/currentsetting.htm"]
+    },
+    {
+      "vendor": "D-Link",
+      "match_in": "title",
+      "pattern": "(?i)d-?link"
+    },
+    {
+      "vendor": "D-Link",
+      "match_in": "body",
+      "pattern": "(?i)d-?link"
+    },
+    {
+      "vendor": "D-Link",
+      "match_in": "header",
+      "pattern": "(?i)(dlink|d-link|dcs)"
+    },
+    {
+      "vendor": "Cisco",
+      "match_in": "title",
+      "pattern": "(?i)cisco"
+    },
+    {
+      "vendor": "Cisco",
+      "match_in": "header",
+      "pattern": "(?i)cisco"
+    },
+    {
+      "vendor": "Linksys",
+      "match_in": "title",
+      "pattern": "(?i)linksys"
+    },
+    {
+      "vendor": "Linksys",
+      "match_in": "body",
+      "pattern": "(?i)linksys"
+    },
+    {
+      "vendor": "AVM FRITZ!Box",
+      "match_in": "title",
+      "pattern": "(?i)fritz"
+    },
+    {
+      "vendor": "AVM FRITZ!Box",
+      "match_in": "body",
+      "pattern": "(?i)(fritz[!.]?box|avm)"
+    },
+    {
+      "vendor": "Huawei",
+      "match_in": "title",
+      "pattern": "(?i)huawei"
+    },
+    {
+      "vendor": "Huawei",
+      "match_in": "body",
+      "pattern": "(?i)huawei"
+    },
+    {
+      "vendor": "ZTE",
+      "match_in": "title",
+      "pattern": "(?i)zte"
+    },
+    {
+      "vendor": "ZTE",
+      "match_in": "body",
+      "pattern": "(?i)zte"
+    },
+    {
+      "vendor": "Tenda",
+      "match_in": "title",
+      "pattern": "(?i)tenda"
+    },
+    {
+      "vendor": "Tenda",
+      "match_in": "body",
+      "pattern": "(?i)tenda"
+    },
+    {
+      "vendor": "Belkin",
+      "match_in": "title",
+      "pattern": "(?i)belkin"
+    },
+    {
+      "vendor": "Belkin",
+      "match_in": "body",
+      "pattern": "(?i)belkin"
+    },
+    {
+      "vendor": "pfSense",
+      "match_in": "title",
+      "pattern": "(?i)pfsense"
+    },
+    {
+      "vendor": "OPNsense",
+      "match_in": "title",
+      "pattern": "(?i)opnsense"
+    },
+    {
+      "vendor": "DD-WRT",
+      "match_in": "title",
+      "pattern": "(?i)dd-?wrt"
+    },
+    {
+      "vendor": "DD-WRT",
+      "match_in": "body",
+      "pattern": "(?i)dd-?wrt"
+    },
+    {
+      "vendor": "Tomato",
+      "match_in": "title",
+      "pattern": "(?i)tomato"
+    },
+    {
+      "vendor": "Boa Web Server",
+      "match_in": "header",
+      "pattern": "(?i)boa"
+    },
+    {
+      "vendor": "GoAhead",
+      "match_in": "header",
+      "pattern": "(?i)goahead"
+    },
+    {
+      "vendor": "Mini HTTPD",
+      "match_in": "header",
+      "pattern": "(?i)(mini[_-]?httpd|micro[_-]?httpd)"
+    },
+    {
+      "vendor": "lighttpd",
+      "match_in": "header",
+      "pattern": "(?i)lighttpd"
+    },
+    {
+      "vendor": "RomPager",
+      "match_in": "header",
+      "pattern": "(?i)rompager"
+    }
+  ],
+  "version_patterns": [
+    "(?i)firmware[:\\s]+v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)*)",
+    "(?i)version[:\\s]+v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)*)",
+    "(?i)(?:^|[\\s/])v?([0-9]+\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)",
+    "(?i)(?:fw|firmware|ver|version|build)[_\\s.:]+v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)*)",
+    "(?i)RouterOS[\\s/]+v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)*)",
+    "(?i)OpenWrt[\\s]+([0-9]+\\.[0-9]+(?:\\.[0-9]+)*)",
+    "(?i)DD-WRT[\\s]+v([0-9]+\\.[0-9]+(?:\\.[0-9]+)*)"
+  ]
+}
