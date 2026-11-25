@@ -9,6 +9,7 @@ from rich.console import Console
 from rich.table import Table
 
 from router_check.checks.ports import Risk, scan_ports_async
+from router_check.checks.upnp import check_upnp_async, UPnPResult
 from router_check.discovery.discover import DEFAULT_TIMEOUT, run_discovery
 
 app = typer.Typer(help="Router Check - automated router security auditing.")
@@ -56,9 +57,11 @@ def scan(
                 console.print(f"  - {err}")
         raise typer.Exit(1)
 
-    # --- Port scan on every discovered host ---
-    with console.status("[bold green]Port scanning..."):
-        port_results = asyncio.run(_scan_all_hosts(hosts, timeout))
+    # --- Port scan + UPnP on every discovered host ---
+    with console.status("[bold green]Port scanning + UPnP check..."):
+        port_results, upnp_results = asyncio.run(
+            _scan_all_hosts_and_upnp(hosts, timeout)
+        )
 
     if json_out:
         out = []
@@ -67,6 +70,9 @@ def scan(
             pr = port_results.get(h.ip)
             if pr:
                 d["open_ports"] = [asdict(p) for p in pr.open_ports]
+            ur = upnp_results.get(h.ip)
+            if ur:
+                d["upnp"] = asdict(ur)
             out.append(d)
         typer.echo(json.dumps(out, indent=2, default=str))
         raise typer.Exit(0)
@@ -102,17 +108,31 @@ def scan(
     # --- Port scan results ---
     _print_port_results(port_results)
 
+    # --- UPnP results ---
+    _print_upnp_results(upnp_results)
 
-async def _scan_all_hosts(hosts, timeout):
-    from router_check.checks.ports import scan_ports_async
-    tasks = {
+
+async def _scan_all_hosts_and_upnp(hosts, timeout):
+    # Port scan all hosts concurrently
+    port_tasks = {
         h.ip: scan_ports_async(h.ip, is_gateway=h.is_gateway, timeout=timeout)
         for h in hosts
     }
-    results = {}
-    for ip, coro in tasks.items():
-        results[ip] = await coro
-    return results
+    # UPnP check only on gateways
+    upnp_tasks = {
+        h.ip: check_upnp_async(h.ip, timeout=timeout)
+        for h in hosts if h.is_gateway
+    }
+
+    port_results = {}
+    for ip, coro in port_tasks.items():
+        port_results[ip] = await coro
+
+    upnp_results = {}
+    for ip, coro in upnp_tasks.items():
+        upnp_results[ip] = await coro
+
+    return port_results, upnp_results
 
 
 def _print_port_results(port_results):
@@ -146,6 +166,74 @@ def _print_port_results(port_results):
 
     if not has_findings:
         console.print("[green]No open management ports found.[/]")
+
+
+_RISK_STR_STYLE = {
+    "CRITICAL": "bold red",
+    "HIGH": "red",
+    "MEDIUM": "yellow",
+    "LOW": "green",
+    "INFO": "dim",
+}
+
+
+def _print_upnp_results(upnp_results: dict[str, UPnPResult]):
+    for ip, result in upnp_results.items():
+        style = _RISK_STR_STYLE.get(result.risk, "dim")
+        console.print(f"\nUPnP Check: {ip}")
+        console.print(f"  Status:      [{style}]{result.risk}[/{style}]")
+        console.print(f"  UPnP:        {'enabled' if result.upnp_enabled else 'not detected'}")
+        if result.igd_found:
+            console.print(f"  IGD:         found ({result.service_type})")
+        if result.external_ip:
+            console.print(f"  External IP: {result.external_ip}")
+        if result.wan_exposed:
+            console.print(f"  [bold red]WAN exposed: YES[/bold red]")
+        if result.note:
+            console.print(f"  Note:        {result.note}")
+
+        if result.port_mappings:
+            tbl = Table(title=f"UPnP Port Mappings ({ip})", show_lines=True)
+            tbl.add_column("Ext Port", style="cyan", justify="right")
+            tbl.add_column("Proto")
+            tbl.add_column("Int Client")
+            tbl.add_column("Int Port", justify="right")
+            tbl.add_column("Enabled", justify="center")
+            tbl.add_column("Description")
+            for m in result.port_mappings:
+                tbl.add_row(
+                    str(m.external_port),
+                    m.protocol,
+                    m.internal_client,
+                    str(m.internal_port),
+                    "Y" if m.enabled else "N",
+                    m.description or "-",
+                )
+            console.print(tbl)
+
+        if result.errors:
+            for err in result.errors:
+                console.print(f"  [dim]Error: {err}[/dim]")
+
+
+@app.command()
+def upnp(
+    target: str = typer.Argument("192.168.1.1", help="Gateway IP to check"),
+    timeout: float = typer.Option(5.0, "--timeout", "-t", min=1.0),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
+    json_out: bool = typer.Option(False, "--json"),
+):
+    """Check UPnP/IGD exposure on a gateway."""
+    _configure_logging(verbose)
+
+    with console.status(f"[bold green]Checking UPnP on {target}..."):
+        result = asyncio.run(check_upnp_async(target, timeout=timeout))
+
+    if json_out:
+        typer.echo(json.dumps(asdict(result), indent=2, default=str))
+        raise typer.Exit(0)
+
+    _print_upnp_results({target: result})
 
 
 @app.command()
