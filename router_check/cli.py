@@ -81,7 +81,8 @@ def scan(
         pr = port_results.get(h.ip)
         ssh_open = pr and any(p.port == 22 and p.open for p in pr.ports) if pr else False
         if h.banner_port or ssh_open:
-            cred_targets.append((h.ip, h.banner_port, ssh_open, h.fingerprint_vendor))
+            vendor = h.vendor or h.fingerprint_vendor
+            cred_targets.append((h.ip, h.banner_port, ssh_open, vendor))
 
     if cred_targets:
         with console.status("[bold green]Testing default credentials..."):
