@@ -8,10 +8,13 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from pathlib import Path
+
 from router_check.checks.creds import CredResult, check_creds_async
 from router_check.checks.ports import Risk, scan_ports_async
 from router_check.checks.upnp import check_upnp_async, UPnPResult
 from router_check.discovery.discover import DEFAULT_TIMEOUT, run_discovery
+from router_check.report.risk import build_scan_report, ScanReport
 
 app = typer.Typer(help="Router Check - automated router security auditing.")
 console = Console()
@@ -84,21 +87,11 @@ def scan(
         with console.status("[bold green]Testing default credentials..."):
             cred_results = asyncio.run(_check_all_creds(cred_targets, timeout))
 
+    # --- Build risk report ---
+    report = build_scan_report(hosts, port_results, upnp_results, cred_results)
+
     if json_out:
-        out = []
-        for h in hosts:
-            d = asdict(h)
-            pr = port_results.get(h.ip)
-            if pr:
-                d["open_ports"] = [asdict(p) for p in pr.open_ports]
-            ur = upnp_results.get(h.ip)
-            if ur:
-                d["upnp"] = asdict(ur)
-            cr = cred_results.get(h.ip)
-            if cr:
-                d["creds"] = asdict(cr)
-            out.append(d)
-        typer.echo(json.dumps(out, indent=2, default=str))
+        typer.echo(json.dumps(report.to_dict(), indent=2, default=str))
         raise typer.Exit(0)
 
     # --- Discovery table ---
@@ -138,6 +131,14 @@ def scan(
     # --- Credential results ---
     _print_cred_results(cred_results)
 
+    # --- Risk report ---
+    _print_risk_report(report)
+
+    # --- Write report.json ---
+    out_path = Path("report.json")
+    out_path.write_text(json.dumps(report.to_dict(), indent=2, default=str), encoding="utf-8")
+    console.print(f"\n[dim]Report written to {out_path.resolve()}[/dim]")
+
 
 async def _check_all_creds(targets, timeout):
     """Test creds sequentially per host (rate-limited internally)."""
@@ -173,7 +174,60 @@ async def _scan_all_hosts_and_upnp(hosts, timeout):
     return port_results, upnp_results
 
 
-def _print_port_results(port_results):
+def _print_risk_report(report: ScanReport) -> None:
+    """Print per-host findings table and hardening summary."""
+    console.print("\n[bold]--- Risk Report ---[/bold]")
+    console.print(
+        f"Hosts scanned: {len(report.hosts)}  |  "
+        f"Worst score: [bold]{report.worst_score}[/bold]/100  |  "
+        f"CRITICAL: {report.to_dict()['summary']['total_critical']}  "
+        f"HIGH: {report.to_dict()['summary']['total_high']}"
+    )
+
+    for hr in report.hosts:
+        if not hr.findings:
+            continue
+
+        label = f"{hr.ip}"
+        if hr.is_gateway:
+            label += " (gateway)"
+        if hr.fingerprint_vendor:
+            label += f" [{hr.fingerprint_vendor}]"
+
+        score_style = "bold red" if hr.score >= 50 else "yellow" if hr.score >= 15 else "green"
+        console.print(f"\n[{score_style}]Score: {hr.score}/100[/{score_style}]  {label}")
+
+        ftbl = Table(show_lines=False, box=None, padding=(0, 1))
+        ftbl.add_column("Sev", style="bold", width=9)
+        ftbl.add_column("Finding")
+        ftbl.add_column("Detail", ratio=2)
+
+        for f in hr.findings:
+            sev_style = _RISK_STR_STYLE.get(f.severity, "dim")
+            corr = " (correlated)" if f.correlated_with else ""
+            ftbl.add_row(
+                f"[{sev_style}]{f.severity}[/{sev_style}]",
+                f.title,
+                f.detail + corr,
+            )
+
+        console.print(ftbl)
+
+    # Hardening summary for CRITICAL/HIGH
+    hardening_items = []
+    for hr in report.hosts:
+        for f in hr.findings:
+            if f.severity in ("CRITICAL", "HIGH") and f.hardening:
+                hardening_items.append((hr.ip, f.severity, f.title, f.hardening))
+
+    if hardening_items:
+        console.print("\n[bold]--- Hardening Recommendations ---[/bold]")
+        for ip, sev, title, fix in hardening_items:
+            sev_style = _RISK_STR_STYLE.get(sev, "dim")
+            console.print(f"  [{sev_style}]{sev}[/{sev_style}] {ip}: {title} -> {fix}")
+
+
+
     has_findings = False
     for ip, result in port_results.items():
         open_ports = result.open_ports
