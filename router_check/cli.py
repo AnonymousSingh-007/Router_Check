@@ -8,6 +8,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from router_check.checks.creds import CredResult, check_creds_async
 from router_check.checks.ports import Risk, scan_ports_async
 from router_check.checks.upnp import check_upnp_async, UPnPResult
 from router_check.discovery.discover import DEFAULT_TIMEOUT, run_discovery
@@ -25,12 +26,19 @@ _RISK_STYLE = {
 
 
 def _configure_logging(verbose: bool) -> None:
-    level = logging.DEBUG if verbose else logging.INFO
+    level = logging.DEBUG if verbose else logging.WARNING
     logging.basicConfig(
         level=level,
         format="%(levelname)-8s %(name)s: %(message)s",
         stream=sys.stderr,
     )
+    # Our own loggers at INFO even in non-verbose mode
+    for name in ("router_check",):
+        logging.getLogger(name).setLevel(logging.DEBUG if verbose else logging.INFO)
+    # Suppress noisy third-party loggers unless verbose
+    if not verbose:
+        for name in ("httpx", "httpcore", "paramiko"):
+            logging.getLogger(name).setLevel(logging.WARNING)
 
 
 @app.command()
@@ -63,6 +71,19 @@ def scan(
             _scan_all_hosts_and_upnp(hosts, timeout)
         )
 
+    # --- Credential check on hosts with HTTP or SSH ---
+    cred_results: dict[str, CredResult] = {}
+    cred_targets = []
+    for h in hosts:
+        pr = port_results.get(h.ip)
+        ssh_open = pr and any(p.port == 22 and p.open for p in pr.ports) if pr else False
+        if h.banner_port or ssh_open:
+            cred_targets.append((h.ip, h.banner_port, ssh_open, h.fingerprint_vendor))
+
+    if cred_targets:
+        with console.status("[bold green]Testing default credentials..."):
+            cred_results = asyncio.run(_check_all_creds(cred_targets, timeout))
+
     if json_out:
         out = []
         for h in hosts:
@@ -73,6 +94,9 @@ def scan(
             ur = upnp_results.get(h.ip)
             if ur:
                 d["upnp"] = asdict(ur)
+            cr = cred_results.get(h.ip)
+            if cr:
+                d["creds"] = asdict(cr)
             out.append(d)
         typer.echo(json.dumps(out, indent=2, default=str))
         raise typer.Exit(0)
@@ -110,6 +134,20 @@ def scan(
 
     # --- UPnP results ---
     _print_upnp_results(upnp_results)
+
+    # --- Credential results ---
+    _print_cred_results(cred_results)
+
+
+async def _check_all_creds(targets, timeout):
+    """Test creds sequentially per host (rate-limited internally)."""
+    results = {}
+    for ip, http_port, ssh_open, vendor in targets:
+        results[ip] = await check_creds_async(
+            ip, http_port=http_port, ssh_open=ssh_open,
+            vendor=vendor, timeout=min(timeout, 3.0),
+        )
+    return results
 
 
 async def _scan_all_hosts_and_upnp(hosts, timeout):
@@ -214,6 +252,52 @@ def _print_upnp_results(upnp_results: dict[str, UPnPResult]):
         if result.errors:
             for err in result.errors:
                 console.print(f"  [dim]Error: {err}[/dim]")
+
+
+def _print_cred_results(cred_results: dict[str, CredResult]):
+    for ip, result in cred_results.items():
+        style = _RISK_STR_STYLE.get(result.risk, "dim")
+        console.print(f"\nCredential Check: {ip}")
+        console.print(f"  Risk:           [{style}]{result.risk}[/{style}]")
+        if result.http_weak_cred_found:
+            console.print(f"  [bold red]HTTP weak cred:  YES (user: {result.http_username})[/bold red]")
+        else:
+            console.print(f"  HTTP weak cred: no ({result.http_attempts} attempts)")
+        if result.ssh_weak_cred_found:
+            console.print(f"  [bold red]SSH weak cred:   YES (user: {result.ssh_username})[/bold red]")
+        elif result.ssh_attempts > 0:
+            console.print(f"  SSH weak cred:  no ({result.ssh_attempts} attempts)")
+        if result.note:
+            console.print(f"  Note:           {result.note}")
+        if result.errors:
+            for err in result.errors:
+                console.print(f"  [dim]Error: {err}[/dim]")
+
+
+@app.command()
+def creds(
+    target: str = typer.Argument(..., help="IP address to test"),
+    port: int = typer.Option(80, "--port", "-p", help="HTTP admin port"),
+    ssh: bool = typer.Option(False, "--ssh", help="Also test SSH (port 22)"),
+    vendor: str = typer.Option(None, "--vendor", help="Vendor name for targeted cred list"),
+    timeout: float = typer.Option(3.0, "--timeout", "-t", min=1.0),
+    verbose: bool = typer.Option(False, "--verbose", "-v"),
+    json_out: bool = typer.Option(False, "--json"),
+):
+    """Test default/weak credentials on a host."""
+    _configure_logging(verbose)
+
+    with console.status(f"[bold green]Testing credentials on {target}..."):
+        result = asyncio.run(check_creds_async(
+            target, http_port=port, ssh_open=ssh,
+            vendor=vendor, timeout=timeout,
+        ))
+
+    if json_out:
+        typer.echo(json.dumps(asdict(result), indent=2, default=str))
+        raise typer.Exit(0)
+
+    _print_cred_results({target: result})
 
 
 @app.command()

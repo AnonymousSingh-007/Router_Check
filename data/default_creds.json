@@ -1,1 +1,97 @@
-[]
+{
+  "_comment": "Default credentials by vendor. '' means blank password. Universal fallbacks apply to all vendors.",
+  "universal": [
+    {"user": "admin", "pass": "admin"},
+    {"user": "admin", "pass": "password"},
+    {"user": "admin", "pass": "1234"},
+    {"user": "admin", "pass": ""},
+    {"user": "admin", "pass": "admin1234"},
+    {"user": "root",  "pass": "root"},
+    {"user": "user",  "pass": "user"}
+  ],
+  "vendors": {
+    "TP-Link": [
+      {"user": "admin", "pass": "admin"},
+      {"user": "admin", "pass": "ttnet"}
+    ],
+    "Netgear": [
+      {"user": "admin", "pass": "password"},
+      {"user": "admin", "pass": "1234"}
+    ],
+    "D-Link": [
+      {"user": "admin", "pass": ""},
+      {"user": "admin", "pass": "admin"},
+      {"user": "admin", "pass": "password"}
+    ],
+    "ASUS": [
+      {"user": "admin", "pass": "admin"},
+      {"user": "admin", "pass": "password"}
+    ],
+    "Linksys": [
+      {"user": "admin", "pass": "admin"},
+      {"user": "",      "pass": "admin"}
+    ],
+    "Cisco": [
+      {"user": "cisco", "pass": "cisco"},
+      {"user": "admin", "pass": "cisco"},
+      {"user": "admin", "pass": "admin"}
+    ],
+    "Huawei": [
+      {"user": "admin", "pass": "admin"},
+      {"user": "telecomadmin", "pass": "admintelecom"},
+      {"user": "root",  "pass": "admin"}
+    ],
+    "ZTE": [
+      {"user": "admin", "pass": "admin"},
+      {"user": "user",  "pass": "user"},
+      {"user": "zte",   "pass": "zte"}
+    ],
+    "Tenda": [
+      {"user": "admin", "pass": "admin"},
+      {"user": "admin", "pass": ""}
+    ],
+    "AVM FRITZ!Box": [
+      {"user": "",      "pass": "0000"},
+      {"user": "admin", "pass": ""}
+    ],
+    "Belkin": [
+      {"user": "admin", "pass": ""},
+      {"user": "admin", "pass": "password"}
+    ],
+    "Ubiquiti UniFi": [
+      {"user": "ubnt",  "pass": "ubnt"},
+      {"user": "admin", "pass": "admin"}
+    ],
+    "MikroTik RouterOS": [
+      {"user": "admin", "pass": ""},
+      {"user": "admin", "pass": "admin"}
+    ],
+    "OpenWrt": [
+      {"user": "root",  "pass": ""},
+      {"user": "root",  "pass": "root"}
+    ],
+    "pfSense": [
+      {"user": "admin", "pass": "pfsense"}
+    ],
+    "OPNsense": [
+      {"user": "root",  "pass": "opnsense"}
+    ],
+    "DD-WRT": [
+      {"user": "root",  "pass": "admin"},
+      {"user": "admin", "pass": "admin"}
+    ],
+    "Boa Web Server": [
+      {"user": "admin", "pass": "admin"},
+      {"user": "admin", "pass": ""},
+      {"user": "admin", "pass": "1234"}
+    ],
+    "GoAhead": [
+      {"user": "admin", "pass": "admin"},
+      {"user": "admin", "pass": ""}
+    ],
+    "RomPager": [
+      {"user": "admin", "pass": "admin"},
+      {"user": "admin", "pass": "password"}
+    ]
+  }
+}
