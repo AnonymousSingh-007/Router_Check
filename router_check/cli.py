@@ -174,60 +174,16 @@ async def _scan_all_hosts_and_upnp(hosts, timeout):
     return port_results, upnp_results
 
 
-def _print_risk_report(report: ScanReport) -> None:
-    """Print per-host findings table and hardening summary."""
-    console.print("\n[bold]--- Risk Report ---[/bold]")
-    console.print(
-        f"Hosts scanned: {len(report.hosts)}  |  "
-        f"Worst score: [bold]{report.worst_score}[/bold]/100  |  "
-        f"CRITICAL: {report.to_dict()['summary']['total_critical']}  "
-        f"HIGH: {report.to_dict()['summary']['total_high']}"
-    )
-
-    for hr in report.hosts:
-        if not hr.findings:
-            continue
-
-        label = f"{hr.ip}"
-        if hr.is_gateway:
-            label += " (gateway)"
-        if hr.fingerprint_vendor:
-            label += f" [{hr.fingerprint_vendor}]"
-
-        score_style = "bold red" if hr.score >= 50 else "yellow" if hr.score >= 15 else "green"
-        console.print(f"\n[{score_style}]Score: {hr.score}/100[/{score_style}]  {label}")
-
-        ftbl = Table(show_lines=False, box=None, padding=(0, 1))
-        ftbl.add_column("Sev", style="bold", width=9)
-        ftbl.add_column("Finding")
-        ftbl.add_column("Detail", ratio=2)
-
-        for f in hr.findings:
-            sev_style = _RISK_STR_STYLE.get(f.severity, "dim")
-            corr = " (correlated)" if f.correlated_with else ""
-            ftbl.add_row(
-                f"[{sev_style}]{f.severity}[/{sev_style}]",
-                f.title,
-                f.detail + corr,
-            )
-
-        console.print(ftbl)
-
-    # Hardening summary for CRITICAL/HIGH
-    hardening_items = []
-    for hr in report.hosts:
-        for f in hr.findings:
-            if f.severity in ("CRITICAL", "HIGH") and f.hardening:
-                hardening_items.append((hr.ip, f.severity, f.title, f.hardening))
-
-    if hardening_items:
-        console.print("\n[bold]--- Hardening Recommendations ---[/bold]")
-        for ip, sev, title, fix in hardening_items:
-            sev_style = _RISK_STR_STYLE.get(sev, "dim")
-            console.print(f"  [{sev_style}]{sev}[/{sev_style}] {ip}: {title} -> {fix}")
+_RISK_STR_STYLE = {
+    "CRITICAL": "bold red",
+    "HIGH": "red",
+    "MEDIUM": "yellow",
+    "LOW": "green",
+    "INFO": "dim",
+}
 
 
-
+def _print_port_results(port_results):
     has_findings = False
     for ip, result in port_results.items():
         open_ports = result.open_ports
@@ -260,13 +216,56 @@ def _print_risk_report(report: ScanReport) -> None:
         console.print("[green]No open management ports found.[/]")
 
 
-_RISK_STR_STYLE = {
-    "CRITICAL": "bold red",
-    "HIGH": "red",
-    "MEDIUM": "yellow",
-    "LOW": "green",
-    "INFO": "dim",
-}
+def _print_risk_report(report: ScanReport) -> None:
+    console.print("\n[bold]--- Risk Report ---[/bold]")
+    summary = report.to_dict()["summary"]
+    console.print(
+        f"Hosts scanned: {summary['hosts_scanned']}  |  "
+        f"Worst score: [bold]{summary['worst_score']}[/bold]/100  |  "
+        f"CRITICAL: {summary['total_critical']}  "
+        f"HIGH: {summary['total_high']}"
+    )
+
+    for hr in report.hosts:
+        if not hr.findings:
+            continue
+
+        label = f"{hr.ip}"
+        if hr.is_gateway:
+            label += " (gateway)"
+        if hr.fingerprint_vendor:
+            label += f" [{hr.fingerprint_vendor}]"
+
+        score_style = "bold red" if hr.score >= 50 else "yellow" if hr.score >= 15 else "green"
+        console.print(f"\n[{score_style}]Score: {hr.score}/100[/{score_style}]  {label}")
+
+        ftbl = Table(show_lines=False, box=None, padding=(0, 1))
+        ftbl.add_column("Sev", style="bold", width=9)
+        ftbl.add_column("Finding")
+        ftbl.add_column("Detail", ratio=2)
+
+        for f in hr.findings:
+            sev_style = _RISK_STR_STYLE.get(f.severity, "dim")
+            corr = " (correlated)" if f.correlated_with else ""
+            ftbl.add_row(
+                f"[{sev_style}]{f.severity}[/{sev_style}]",
+                f.title,
+                f.detail + corr,
+            )
+
+        console.print(ftbl)
+
+    hardening_items = []
+    for hr in report.hosts:
+        for f in hr.findings:
+            if f.severity in ("CRITICAL", "HIGH") and f.hardening:
+                hardening_items.append((hr.ip, f.severity, f.title, f.hardening))
+
+    if hardening_items:
+        console.print("\n[bold]--- Hardening Recommendations ---[/bold]")
+        for ip, sev, title, fix in hardening_items:
+            sev_style = _RISK_STR_STYLE.get(sev, "dim")
+            console.print(f"  [{sev_style}]{sev}[/{sev_style}] {ip}: {title} -> {fix}")
 
 
 def _print_upnp_results(upnp_results: dict[str, UPnPResult]):
