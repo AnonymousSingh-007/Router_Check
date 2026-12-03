@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from router_check.checks.creds import CredResult
+from router_check.checks.cve import CVEFinding, check_cve
 from router_check.checks.ports import PortScanResult, Risk
 from router_check.checks.upnp import UPnPResult
 from router_check.discovery.discover import DiscoveredHost
@@ -234,6 +235,21 @@ def _findings_from_creds(result: CredResult) -> list[Finding]:
     return findings
 
 
+def _findings_from_cve(cve_findings: list[CVEFinding]) -> list[Finding]:
+    findings: list[Finding] = []
+    for c in cve_findings:
+        qualifier = "" if c.version_confirmed else " (version unconfirmed -- may apply)"
+        patch = "patch available" if c.patch_available else "no patch"
+        findings.append(Finding(
+            severity=c.severity,
+            check="cve",
+            title=f"{c.cve_id} (CVSS {c.cvss_v3})",
+            detail=f"{c.description}{qualifier}",
+            hardening=c.remediation,
+        ))
+    return findings
+
+
 # ---------------------------------------------------------------------------
 # Correlation: avoid double-counting related findings
 # ---------------------------------------------------------------------------
@@ -298,6 +314,14 @@ def build_host_report(
         findings.extend(_findings_from_upnp(upnp_result))
     if cred_result:
         findings.extend(_findings_from_creds(cred_result))
+
+    cve_findings = check_cve(
+        vendor_slug=host.vendor_slug,
+        firmware_version=host.firmware_version,
+        fingerprint_string=host.fingerprint_vendor,
+    )
+    if cve_findings:
+        findings.extend(_findings_from_cve(cve_findings))
 
     findings = _correlate(findings)
 
