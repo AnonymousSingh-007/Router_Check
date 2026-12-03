@@ -77,7 +77,15 @@ def _get_cred_list(vendor: Optional[str]) -> list[dict[str, str]]:
     seen: set[tuple[str, str]] = set()
 
     if vendor:
-        for v_creds in data.get("vendors", {}).get(vendor, []):
+        vendors_db = data.get("vendors", {})
+        matched_creds = vendors_db.get(vendor, [])
+        if not matched_creds:
+            v_lower = vendor.lower()
+            for db_key, db_val in vendors_db.items():
+                if db_key.lower() in v_lower or v_lower in db_key.lower():
+                    matched_creds = db_val
+                    break
+        for v_creds in matched_creds:
             key = (v_creds["user"], v_creds["pass"])
             if key not in seen:
                 creds.append(v_creds)

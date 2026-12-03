@@ -413,5 +413,19 @@ def monitor(interval: int = typer.Option(3600, help="Re-scan interval in seconds
     typer.echo(f"Monitoring every {interval}s...")
 
 
+@app.command(name="update-oui")
+def update_oui():
+    """Download the IEEE OUI registry and rebuild data/oui.json."""
+    from router_check.discovery.oui import download_and_build_oui_json
+
+    _configure_logging(verbose=False)
+    try:
+        path = download_and_build_oui_json()
+        console.print(f"[green]OUI database updated:[/] {path}")
+    except Exception as exc:
+        console.print(f"[bold red]Failed to update OUI database:[/] {exc}")
+        raise typer.Exit(1)
+
+
 if __name__ == "__main__":
     app()

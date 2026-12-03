@@ -37,6 +37,14 @@ from router_check.discovery.fingerprint import (
 )
 from router_check.discovery.oui import lookup as oui_lookup
 
+
+def _oui_fields(mac: str | None) -> tuple[str | None, str | None]:
+    """Return (vendor_name, vendor_slug) from a MAC, or (None, None)."""
+    result = oui_lookup(mac)
+    if result is None:
+        return None, None
+    return result.name, result.slug
+
 logger = logging.getLogger(__name__)
 
 COMMON_GATEWAY_GUESSES = ["192.168.1.1", "192.168.0.1", "10.0.0.1", "10.1.1.1"]
@@ -53,6 +61,7 @@ class DiscoveredHost:
     ip: str
     mac: Optional[str] = None
     vendor: Optional[str] = None
+    vendor_slug: Optional[str] = None
     hostname: Optional[str] = None
     is_gateway: bool = False
     http_banner: Optional[str] = None
@@ -251,8 +260,9 @@ def _hosts_via_scapy_arp(subnet: ipaddress.IPv4Network, gateway_ip: str,
             mac = recv[ARP].hwsrc
             if not _is_unicast(ip):
                 continue
+            vname, vslug = _oui_fields(mac)
             hosts.append(DiscoveredHost(
-                ip=ip, mac=mac, vendor=oui_lookup(mac),
+                ip=ip, mac=mac, vendor=vname, vendor_slug=vslug,
                 is_gateway=(ip == gateway_ip), discovery_method="arp-scan",
             ))
         logger.info("scapy ARP scan: %d host(s)", len(hosts))
@@ -283,8 +293,9 @@ def _hosts_via_arp_cache(gateway_ip: str) -> list[DiscoveredHost]:
                     ip, mac = match.group(1), match.group(2).replace("-", ":")
                     if not _is_unicast(ip):
                         continue
+                    vname, vslug = _oui_fields(mac)
                     hosts.append(DiscoveredHost(
-                        ip=ip, mac=mac, vendor=oui_lookup(mac),
+                        ip=ip, mac=mac, vendor=vname, vendor_slug=vslug,
                         is_gateway=(ip == gateway_ip), discovery_method="arp-cache",
                     ))
         else:
@@ -298,8 +309,9 @@ def _hosts_via_arp_cache(gateway_ip: str) -> list[DiscoveredHost]:
                     if not _is_unicast(parts[0]):
                         continue
                     mac = parts[2] if parts[2] != "(incomplete)" else None
+                    vname, vslug = _oui_fields(mac)
                     hosts.append(DiscoveredHost(
-                        ip=parts[0], mac=mac, vendor=oui_lookup(mac),
+                        ip=parts[0], mac=mac, vendor=vname, vendor_slug=vslug,
                         is_gateway=(parts[0] == gateway_ip),
                         discovery_method="arp-cache",
                     ))
@@ -410,6 +422,7 @@ def _deduplicate(hosts: list[DiscoveredHost]) -> list[DiscoveredHost]:
             existing = seen[h.ip]
             existing.mac = existing.mac or h.mac
             existing.vendor = existing.vendor or h.vendor
+            existing.vendor_slug = existing.vendor_slug or h.vendor_slug
             existing.hostname = existing.hostname or h.hostname
             existing.is_gateway = existing.is_gateway or h.is_gateway
             existing.http_banner = existing.http_banner or h.http_banner
